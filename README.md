@@ -162,7 +162,7 @@ uGen is structured as a four-stage pipeline. **S4 (Deployment) is the final depl
 | Stage | Graph file | Purpose | RAG | Evaluator |
 |-------|-----------|---------|:---:|:---------:|
 | S1 | `graph_offline_s1.py` | Identify knowledge gaps | — | Gap Profiler |
-| S2 | `graph_offline_s2.py` | Generate RAG documents | ✓ | Synthesizer |
+| S2 | `graph_offline_s2.py` | Generate RAG documents | — | Synthesizer |
 | S3 | `graph_offline_s3.py` | Validate and refine RAG docs | ✓ | Validator |
 | **S4** | `graph_online_s4.py` | **Deploy — generate PoC** | ✓ | — |
 
