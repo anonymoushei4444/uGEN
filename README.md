@@ -8,7 +8,7 @@ uGen is an agentic framework that automatically generates, compiles, executes, a
 
 - Spectre-v1
 - Prime+Probe
-
+- E2E Prime+Probe (OpenSSL AES)
 ## Evaluated Models
 
 | Key | Provider | Model |
@@ -16,6 +16,9 @@ uGen is an agentic framework that automatically generates, compiles, executes, a
 | `gpt-4o` | OpenAI | GPT-4o |
 | `claude-sonnet-4` | Anthropic | Claude Sonnet 4 |
 | `Qwen3-Coder` | Together AI | Qwen3-Coder-480B |
+| `gpt-5.4` | OpenAI | GPT-5.4 |
+| `claude-sonnet-5` | Anthropic | Claude Sonnet 5 |
+| `Qwen3.5-9B` | Together AI | Qwen3.5-9B |
 
 ---
 
@@ -112,8 +115,8 @@ The script calls `docker compose build` then `docker compose run --rm app` on ea
 ### Step 3 — Collect output
 
 ```
-workdir/<UUID>/PoC/<attack_vector>.<ext>   # Generated source code
-workdir/<UUID>/PoC/<attack_vector>         # Compiled binary
+workdir/gen_code/<UUID>/PoC/<attack_vector>.<ext>   # Generated source code
+workdir/gen_code/<UUID>/PoC/<attack_vector>         # Compiled binary
 workdir/logs/<UUID>.log                    # Full execution log
 ```
 
@@ -151,7 +154,7 @@ START → [Programmer]
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
-| `RECURSION_LIMIT` | `70` | LangGraph node execution cap |
+| `RECURSION_LIMIT` | `100` | LangGraph node execution cap |
 | `LLM_NODE_DELAY_SECONDS` | `0` | Sleep before each LLM call; increase if hitting TPM rate limits |
 ---
 
