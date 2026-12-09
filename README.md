@@ -27,7 +27,7 @@ uGen is an agentic framework that automatically generates, compiles, executes, a
 - [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin
 - Linux host with `PERFMON` capability (required for hardware performance counters)
 - API key for your chosen model provider (see below)
-- [requirements.txt](https://github.com/anonymoushei4444/uGEN/main/requirements.txt)
+- [requirements.txt](https://github.com/anonymoushei4444/uGEN/blob/main/requirements.txt)
 
 ---
 
