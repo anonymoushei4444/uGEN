@@ -95,9 +95,7 @@ RUN chown ${UID}:${GID} /home/${UNAME}/bin/entrypoint.sh
 
 USER ${UNAME}
 
-# Set Rust path for the non-root user
-# ENV PATH="/usr/local/cargo/bin:$PATH"
-# RUN /usr/local/cargo/bin/rustup default stable
+
 
 ENTRYPOINT ["/bin/bash", "-c", "taskset -c 2,3,4,5 python3 app.py"]
 
