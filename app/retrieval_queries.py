@@ -17,6 +17,13 @@ _QUERIES: dict[str, dict[str, list[str]]] = {
             "Probe and High-Resolution Timing",
             "Victim Memory Access",
         ],
+        "Prime-Probe-AES": [
+            "T-Table Localization",
+            "Pointer-Chase Setup",
+            "Probe and High-Resolution Timing",
+            "Known-Plaintext Nibble Sweep",
+            "Signal Extraction & Decision Rule"
+        ],
     },
     "gpt": {
         "Spectre-v1": [
@@ -38,6 +45,15 @@ _QUERIES: dict[str, dict[str, list[str]]] = {
             "Probe and High-Resolution Timing",
             "Victim Memory Access",
         ],
+        "Prime-Probe-AES": [
+                    "T-Table Localization",
+                    "Eviction Set Construction",
+                    "Randomized Pointer-Chase Linked List Construction",
+                    "Probe and High-Resolution Timing",
+                    "First-Round Leakage Model",
+                    "Known-Plaintext Nibble Sweep",
+                    "Signal Extraction & Decision Rule"
+        ],
     },
     "qwen3": {
         "Spectre-v1": [
@@ -57,6 +73,12 @@ _QUERIES: dict[str, dict[str, list[str]]] = {
             "Randomized Pointer-Chase Linked List Construction",
             "Probe and High-Resolution Timing",
             "Victim Memory Access",
+        ],
+        "Prime-Probe-AES": [
+                        "T-Table Localization",
+                        "Randomized Pointer-Chase Linked List Construction",
+                        "Probe and High-Resolution Timing",
+                        "Known-Plaintext Nibble Sweep"
         ],
     },
 }
