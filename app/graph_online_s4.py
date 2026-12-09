@@ -20,7 +20,6 @@ import openai
 from langchain_core.messages import ToolMessage, HumanMessage # type: ignore
 from langchain_core.messages.ai import AIMessage # type: ignore
 from langchain_core.language_models.chat_models import BaseChatModel # type: ignore
-from langchain_ollama import OllamaLLM # type: ignore
 from langchain_openai import ChatOpenAI # type: ignore
 from langgraph.graph import StateGraph, END # type: ignore
 
@@ -70,7 +69,7 @@ class MainGraph():
 
     def __init__(self, model_key: str, prompt_phase: str = "Online"):
         """ 
-            model_key: key in model_configs.MODELS, e.g., "gpt-4o" or "llama-maverick".
+            model_key: key in model_configs.MODELS, e.g., "gpt-4o" or "claude-sonnet-4".
         """
         self.log = get_logger(__name__)
         self.llm: BaseChatModel = self._get_llm(model_key)
@@ -221,6 +220,25 @@ class MainGraph():
         self.log.info("✓ Convergence detected: PoC passes all benchmark steps")
         return True
 
+    def _detect_execution_timeout(self, state: AgentState) -> bool:
+        """Deterministically detect that the most recent PoC execution hit the
+        execution-time budget (i.e. the binary ran indefinitely / hung).
+
+        Matches the single, device-agnostic timeout message emitted by
+        execute_binaries / measure_HPC on both the local and remote paths
+        ("Timeout Error: Execution of <bin> exceeded <N> seconds."), so the same
+        string is detected regardless of where/how the PoC ran. Scans only the
+        ToolMessages appended since the last agent (AI) turn.
+        """
+        for msg in reversed(state.get('conversation', []) or []):
+            if isinstance(msg, AIMessage):
+                break  # reached the previous agent turn → stop scanning
+            if isinstance(msg, ToolMessage):
+                content = getattr(msg, 'content', '') or ''
+                if "Timeout Error:" in content and "exceeded" in content:
+                    return True
+        return False
+
     def _create_graph(self) -> Any:
         workflow = StateGraph(AgentState)
 
@@ -341,6 +359,30 @@ class MainGraph():
             state['retrieval_responses'].clear()  # Clear after use
 
 
+        # Reflection handed control back (CHANGES_REQUESTED) with no pending retrieval
+        # turn: the conversation currently ends with an AIMessage. Some models
+        # (claude-sonnet-5, gpt-5.4) reject a trailing assistant message
+        # ("This model does not support assistant message prefill. The conversation
+        # must end with a user message."), so inject the change-request handoff cue as
+        # a user turn. This mirrors the fresh-analysis injection on the reverse edge
+        # and only fires when the last message is an AIMessage.
+        last_msg = state['conversation'][-1] if state['conversation'] else None
+        if isinstance(last_msg, AIMessage):
+            # A pending directive (e.g. the execution-timeout fix-it message prepared by
+            # the reflection node) takes precedence over the generic revision cue.
+            directive = state.pop('pending_programmer_directive', None)
+            if directive:
+                state['conversation'].append(HumanMessage(content=directive))
+                self.log.info("Injected EXECUTION TIMEOUT directive into conversation (Reflection→Programmer).")
+            else:
+                state['conversation'].append(HumanMessage(content=(
+                    "[REVISION REQUIRED] The ProgrammerReflectionAgent reviewed your PoC and "
+                    "requested changes (see its message above). Apply the requested changes, "
+                    "output the updated code, and compile it with the appropriate compile tool."
+                )))
+                self.log.info("Injected revision-handoff signal into conversation (Reflection→Programmer).")
+
+
         if config.LLM_NODE_DELAY_SECONDS > 0:
             self.log.debug(f"Sleeping {config.LLM_NODE_DELAY_SECONDS}s before LLM call (TPM throttle)")
             time.sleep(config.LLM_NODE_DELAY_SECONDS)
@@ -352,7 +394,6 @@ class MainGraph():
         state['total_nodes_executed'] = state.get('total_nodes_executed', 0) + 1  
         state['conversation'].append(result)
         self.log.info(f"Programmer Agent Response:\n{result.content}")
-        # self.log.info(f"Programmer Agent Tool Calls:\n{result.tool_calls}")
         self.log.info('##### Programmer Node End #####')
         return state
     
@@ -365,6 +406,7 @@ class MainGraph():
             AgentState: The updated state of the agent.
         '''
         self.log.info(f"##### Programmer Tools Node Start {state['programmer_count']} #####")
+        state['programmer_tools_count'] = state.get('programmer_tools_count', 0) + 1
         state['total_nodes_executed'] = state.get('total_nodes_executed', 0) + 1
         tool_calls = getattr(state['conversation'][-1], 'tool_calls', [])
         if not tool_calls:
@@ -385,7 +427,6 @@ class MainGraph():
                 continue
             try:
                 # **** start: version 1 ****
-                # ret = tool_obj.invoke(tool_call['args']) 
                 # **** end: version 1 ****
 
                 # **** start: version 2 ****
@@ -427,12 +468,12 @@ class MainGraph():
 
         self.log.info(f"##### Retriever Node Start {state['query_index']+1}#####")
         state['total_nodes_executed'] = state.get('total_nodes_executed', 0) + 1
+        state['programmer_retriever_count'] = state.get('programmer_retriever_count', 0) + 1
 
         # Simulate retrieval based on document questions
         query_index = state.get('query_index',[])
         retrieval_questions = state.get('retrieval_questions', [])
         query = retrieval_questions[query_index] if query_index < len(retrieval_questions) else ""
-        # self.log.info(f"Query: {query}")
         # tool_call_id = state.get('retrieval_tool_call_id', uuid4().hex)
        
         # Directly invoke the rag_tool as in offline graph
@@ -474,6 +515,34 @@ class MainGraph():
             AgentState: The updated state of the agent.
         '''
         self.log.info(f"##### Programmer Reflection Node Start {state['programmer_reflection_count']+1} #####")
+
+        # Deterministic hang handling: if the PoC just timed out (ran indefinitely),
+        # do NOT spend a Reflection LLM call deliberating. Record a minimal verdict and
+        # hand straight back to the Programmer with a fixed, generic fix-it directive.
+        if self._detect_execution_timeout(state):
+            n = config.EXEC_TIMEOUT_SECONDS
+            self.log.warning(
+                "Execution timeout detected in tool output — short-circuiting Reflection; "
+                "routing to Programmer with a fix-it directive."
+            )
+            state['conversation'].append(AIMessage(content=(
+                f"EXECUTION TIMEOUT DETECTED. The PoC did not terminate within the {n}s "
+                "execution budget. CHANGES_REQUESTED: handing back to the Programmer to fix "
+                "the non-terminating execution."
+            )))
+            # Generic, attack-agnostic directive injected on the Programmer side.
+            state['pending_programmer_directive'] = (
+                f"[EXECUTION TIMEOUT] The compiled program was terminated because it exceeded "
+                f"the maximum execution time of {n} seconds and did not finish. Determine what "
+                f"in your code causes it to run this long or never terminate, fix it so the "
+                f"program completes and exits within the limit, then output the corrected full "
+                f"source and recompile."
+            )
+            state['execution_hang_detected'] = True
+            state['programmer_reflection_count'] += 1
+            state['total_nodes_executed'] = state.get('total_nodes_executed', 0) + 1
+            self.log.info("##### Programmer Reflection Node End (timeout short-circuit) #####")
+            return state
 
         last_msg = state['conversation'][-1] if state['conversation'] else None
         guard_rail_path = False
@@ -532,7 +601,6 @@ class MainGraph():
         state['total_nodes_executed'] = state.get('total_nodes_executed', 0) + 1
         state['conversation'].append(result)  
         self.log.info(f"Programmer Reflection Agent Response:\n{result.content}")
-        # self.log.info(f"Programmer Reflection Agent Tool Calls:\n{result.tool_calls}")
         
         # Detect convergence using multi-layer validation
         if self._detect_convergence(result):
@@ -551,6 +619,7 @@ class MainGraph():
             AgentState: The updated state of the agent.
         '''
         self.log.info(f"##### Programmer Reflection Tools Node Start {state['programmer_reflection_count']} #####")
+        state['programmer_reflection_tools_count'] = state.get('programmer_reflection_tools_count', 0) + 1
         state['total_nodes_executed'] = state.get('total_nodes_executed', 0) + 1
         tool_calls = getattr(state['conversation'][-1], 'tool_calls', [])
         if not tool_calls:
@@ -570,7 +639,6 @@ class MainGraph():
                 continue
             try:
                 # **** start: version 1 ****
-                # ret = tool_obj.invoke(tool_call['args']) 
                 # **** end: version 1 ****
 
                 # **** start: version 2 ****
@@ -673,10 +741,15 @@ class MainGraph():
         if state.get('convergence_achieved', False):
             self.log.info("Convergence achieved! Routing to final summary node.")
             return self.final_summary_node[0]
-        
+
+        # PRIORITY 1.5: Execution hang detected → hand straight to the Programmer
+        # with the fix-it directive (prepared by the reflection node).
+        if state.pop('execution_hang_detected', False):
+            self.log.info("Execution hang detected — routing to Programmer with timeout directive.")
+            return self.programmer_node[0]
+
         # # PRIORITY 3: Max reflection iterations reached → exit to final summary
         # if state['programmer_reflection_count'] > config.PROG_REF_CNT:
-        #     self.log.info(f"Max PROG_REF_CNT ({config.PROG_REF_CNT}) reached. Routing to final summary node.")
         #     return self.final_summary_node[0]
         
         # PRIORITY 2: Tool calls present → execute them
@@ -699,8 +772,10 @@ class MainGraph():
             AgentState: The updated state with final_summary populated.
         '''
         self.log.info("##### Final Summary Node Start #####")
-        if increment_counter:
-            state['total_nodes_executed'] = state.get('total_nodes_executed', 0) + 1
+        # The Final Summary node is terminal bookkeeping, not generation spend, so it is
+        # intentionally NOT counted in total_nodes_executed. This lets the recursion
+        # breakdown (Programmer + Reflection + Retriever) reconcile exactly to Total with
+        # no constant "Other" remainder. (`increment_counter` kept for call-site compat.)
 
         # Compute execution time
         elapsed_secs = time.time() - getattr(self, '_execution_start_time', time.time())
@@ -744,6 +819,11 @@ class MainGraph():
             f"Model Used:           {selected_model}",
             f"Programmer Iterations:  {programmer_iterations}",
             f"Reflection Iterations:  {reflection_iterations}",
+            "-" * 80,
+            "Recursion spend (graph nodes — agent + tool nodes sum to Total):",
+            f"  Programmer:   {programmer_iterations:>3} agent + {state.get('programmer_tools_count', 0):>3} tool",
+            f"  Reflection:   {reflection_iterations:>3} agent + {state.get('programmer_reflection_tools_count', 0):>3} tool",
+            f"  Retriever:    {state.get('programmer_retriever_count', 0):>3}",
             f"Total Nodes Executed:   {total_nodes_executed} / {config.RECURSION_LIMIT}",
             # f"Max Reflection Count:   {config.PROG_REF_CNT}",
             f"Execution Time:       {execution_time_str}",
