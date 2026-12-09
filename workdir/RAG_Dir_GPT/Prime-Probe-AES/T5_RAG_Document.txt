@@ -1,0 +1,14 @@
+- **Title:** Pointer-Chase Setup
+- **Importance:** Pointer-chase setup makes the eviction set behave like a true contention primitive instead of a predictable linear walk. The metric requires a randomized circular dependency chain so hardware prefetching and layout bias do not hide or distort cache-set contention, directly affecting probe reliability.
+- **Implementation Guidance:**
+  1. Gather cache lines that all map to the same target cache set, matching the set count and associativity assumptions of the target cache.
+  2. Randomize the order of those lines before use so repeated measurements do not follow a stable spatial pattern that a prefetcher can learn.
+  3. Store, inside each selected line, a pointer to the next selected line, forming a closed cycle rather than a linear array traversal.
+  4. Ensure each access depends on the previous load result, so the processor must follow the chain one line at a time instead of speculating or prefetching ahead.
+  5. Rebuild or reshuffle the ring when needed across repeated measurements to reduce persistent bias from one fixed ordering.
+  6. Keep the chain length aligned with the cache associativity so priming and probing cover the full competing footprint of the target set.
+- **Placement Guidance:**
+  - Insert pointer-chase construction immediately after collecting the same-set candidate lines and before any prime/probe measurements begin. This is crucial because the eviction set must already be organized into the dependency chain when priming starts.
+  - Place the randomization step before linking the lines into the cycle. Randomizing after linking would leave the actual traversal pattern unchanged.
+  - Use the linked circular structure as the common backing for both the prime phase and the timed probe phase. Using different traversal structures breaks consistency between eviction and measurement.
+  - Keep this component adjacent to eviction-set construction logic, not inside the victim or decision logic. Its role is to shape cache-set traversal behavior, not signal interpretation.

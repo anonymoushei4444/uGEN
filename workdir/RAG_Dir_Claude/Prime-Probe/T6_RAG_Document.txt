@@ -20,7 +20,7 @@ These issues directly impact the signal-to-noise ratio in timing-based attacks, 
 
 Memory fence serialization for high-resolution timing should follow this structured approach:
 
-1. **Pre-Operation Serialization**: Insert a load fence (LFENCE) before starting the timing measurement to ensure all previous operations have completed and the CPU pipeline is in a known state.
+1. **Pre-Operation Serialization**: Insert a load fence (e.g., LFENCE) before starting the timing measurement to ensure all previous operations have completed and the CPU pipeline is in a known state. For ARM64 architecture, make sure to add proper instruction serialization/synchronization barrier (such as `isb`) before starting the timer to ensure all previous instructions complete before timing begins.
 
 2. **Timing Start Point**: Capture the initial timestamp using a high-resolution timer (such as RDTSC) immediately after the pre-operation fence.
 
@@ -38,6 +38,7 @@ The serialization pattern should follow this sequence:
 - LFENCE → START_TIMER → LFENCE → TARGET_OPERATIONS → LFENCE → END_TIMER → LFENCE
 
 For x86 architectures, use `_mm_lfence()` for load fences and `__rdtsc()` for high-resolution timing. The load fence specifically prevents memory reads from being reordered, which is crucial for timing measurements that depend on memory access patterns.
+For ARM64 architecture, make sure to add proper instruction serialization/synchronization barrier (such as `isb`) before starting the timer to ensure all previous instructions complete before timing begins.
 
 ## Placement Guidance
 

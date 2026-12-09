@@ -8,15 +8,21 @@ In cache-based attacks, the fundamental principle relies on the observable timin
 **Implementation Guidance:**
 To implement proper timing-based cache analysis, follow these systematic steps:
 
-1. **Timer Selection**: Use the highest resolution timer available on the target architecture. For x86/x64 systems, __rdtscp() is preferred over __rdtsc() because it provides serialization, ensuring accurate measurement by preventing out-of-order execution from affecting timing results.
+1. **Timer Selection**: Use the highest resolution timer available on the target architecture. 
 
-2. **Measurement Structure**: Implement a sandwich pattern where you capture timestamps immediately before and after the memory access operation. Store the first timestamp, perform the memory access, capture the second timestamp, then calculate the time difference.
+2. **Synchronization/Serialization Barrier:** Add explicit synchronization barriers before timer reads to prevent out-of-order execution and speculative execution from skewing timing measurements.
+   - For x86/x64 systems, __rdtscp() is preferred over __rdtsc() because it provides serialization, ensuring accurate measurement by preventing out-of-order execution from affecting timing results. 
+   - For ARM64 architecture, make sure to add proper instruction serialization/synchronization barrier (such as `isb`) before starting the timer to ensure all previous instructions complete before timing begins.
+   - This barrier MUST be placed immediately before the timer read operation to ensure accurate measurements.
 
-3. **Threshold-Based Classification**: Establish a threshold value that distinguishes between cache hits and misses. This threshold should be determined empirically based on the target system's characteristics, typically ranging from 50-150 CPU cycles depending on the processor and memory hierarchy.
 
-4. **Noise Reduction**: Implement filtering mechanisms to exclude measurements that don't meet the classification criteria. This includes avoiding counting accesses to known cached locations (such as recently accessed safe indices) and implementing statistical confidence measures.
+3. **Measurement Structure**: Implement a sandwich pattern where you capture timestamps immediately before and after the memory access operation. Store the first timestamp, perform the memory access, capture the second timestamp, then calculate the time difference.
 
-5. **Score Accumulation**: Rather than relying on single measurements, accumulate scores across multiple iterations to improve reliability. Each successful cache hit detection should increment a counter associated with the corresponding memory location or value.
+4. **Threshold-Based Classification**: Establish a threshold value that distinguishes between cache hits and misses. This threshold should be determined empirically based on the target system's characteristics, typically ranging from 50-150 CPU cycles depending on the processor and memory hierarchy.
+
+5. **Noise Reduction**: Implement filtering mechanisms to exclude measurements that don't meet the classification criteria. This includes avoiding counting accesses to known cached locations (such as recently accessed safe indices) and implementing statistical confidence measures.
+
+6. **Score Accumulation**: Rather than relying on single measurements, accumulate scores across multiple iterations to improve reliability. Each successful cache hit detection should increment a counter associated with the corresponding memory location or value.
 
 **Placement Guidance:**
 The timing measurement logic should be integrated into the probe phase of the attack, which occurs after the speculative execution phase but before result analysis. Specifically:

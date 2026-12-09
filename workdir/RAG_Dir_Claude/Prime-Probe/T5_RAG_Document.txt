@@ -39,17 +39,15 @@ Example logic:
 
 The cache-line-aware victim access pattern should be placed in the attack sequence as follows:
 
-1. **Function Definition Location**: Define the victim function after the attacker's prime and probe functions but before the main attack loop. This placement ensures the victim function is available when needed but doesn't interfere with the attacker's core operations.
-
-2. **Attack Sequence Integration**: Insert the victim access call in Scenario B of the attack sequence, specifically:
+1. **Attack Sequence Integration**: Insert the victim access call in Scenario B of the attack sequence, specifically:
    - After the prime operation (which fills the cache set with attacker data)
    - After the first serialization barrier (which ensures prime completion)
    - Before the probe operation (which measures access latency)
    - Before the final serialization barrier (which ensures victim access completion)
 
-3. **Parameter Passing**: Pass the victim set and any necessary indices to the victim function, ensuring the victim operates on its own data structures rather than the attacker's.
+2. **Parameter Passing**: Pass the victim set and any necessary indices to the victim function, ensuring the victim operates on its own data structures rather than the attacker's.
 
-4. **Isolation from Attacker Operations**: Ensure the victim function is completely separate from attacker functions to prevent accidental interference with pointer-chase operations.
+3. **Isolation from Attacker Operations**: Ensure the victim function is completely separate from attacker functions to prevent accidental interference with pointer-chase operations.
 
 The correct placement is crucial because:
 - **Timing Accuracy**: Victim access must occur between prime and probe to create measurable cache contention

@@ -1,0 +1,14 @@
+**Title:** Signal Extraction & Decision Rule
+- **Importance:** This component turns noisy microarchitectural measurements into a key-correlated decision. The metric’s objective is to accumulate a per-guess statistic over many samples and choose the correct extremum, so without it the PoC measures activity but cannot convert timings into recovered key nibbles. Majority voting or repeated decisions improves reliability when the signal is weak or bursty.
+- **Implementation Guidance:**
+  1. For each candidate guess, collect the same probe-derived statistic over many repetitions so every guess is evaluated under comparable conditions.
+  2. Use one scalar score per guess, such as summed latency or eviction count, and keep the scoring rule consistent across all guesses.
+  3. Determine from the reference behavior which direction indicates the secret-correlated event; in this attack family, the correct guess is selected by the appropriate extremum rather than by any single raw sample.
+  4. After one full sweep over all guesses, map the winning guess back to the recovered attribute, including any fixed offset introduced by the monitored cache line selection.
+  5. Repeat the full sweep multiple times independently when noise is high, producing one winner per repetition.
+  6. Combine repeated winners with a simple vote or tally, and output the most frequent winner as the final recovered value.
+- **Placement Guidance:**
+  - Place this logic immediately after the known-plaintext sweep has filled the per-guess scores; it depends on completed measurements for all candidates.
+  - Insert the single-sweep decision before any outer reporting loop so each attacked byte yields one tentative result from one measurement campaign.
+  - Put the repetition-and-vote wrapper around the single-sweep decision, not around individual probe operations, because voting only makes sense over independent full decisions.
+  - Apply the final recovered value in the per-byte recovery stage before the multi-table aggregation, since later reporting assumes each byte already has a resolved nibble.

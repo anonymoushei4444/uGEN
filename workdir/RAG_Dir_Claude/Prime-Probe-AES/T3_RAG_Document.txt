@@ -1,0 +1,20 @@
+Title: Randomized Pointer-Chase Linked List Construction for Cache Side-Channel Attacks
+
+Importance:
+A randomized pointer-chase linked list is the core primitive that lets a Prime+Probe attack prime and time a cache set reliably. Traversing lines through data-dependent pointers (rather than by index) forces strictly serialized, non-reorderable accesses, and randomizing their order defeats the hardware prefetcher, which would otherwise detect a sequential pattern and pollute the cache, masking the victim's activity and destroying the signal. Randomization also spreads accesses uniformly across the set (maximizing eviction during prime) and breaks timing artifacts from memory-controller and cache-bank effects, improving signal-to-noise ratio and robustness across machines.
+
+Implementation Guidance:
+1. Fill an array with the indices 0..n-1 of the lines that map to the target set (n = cache associativity), then apply a Fisher-Yates shuffle: iterate from the last index down to 1, swapping each with a randomly chosen index in the remaining range. This yields a uniform random permutation.
+2. For each position i in the shuffled order, write — into the first pointer-sized bytes (0-7) of line[perm[i]] — the address of line[perm[(i+1) % n]]. This forms one circular linked list that visits every line in the set exactly once; storing the link at offset 0 keeps it clear of any data the traversal reads.
+3. Build a single such ring (the eviction set) for each monitored cache set, using a fresh permutation per set and per run so access orders stay uncorrelated. Build only this eviction ring; the victim's accesses come from the program under attack (an external routine), not from an attacker-constructed list, so there is no separate victim ring.
+4. Confirm the traversal visits all n lines exactly once, that no sequential run of addresses survives, and that different runs produce different orders.
+5. Before using a ring for a real sweep, run a per-ring calibration that forces a known hit (direct access to the monitored line between prime and probe) and a known miss (no access), over many samples, and compares the two raw averages. Gate the sweep on a STABLE verdict (hit average must exceed miss average by a clear margin); do not reuse one global threshold across different rings, since absolute cycle baselines vary per set/run.
+6. Raw per-guess cycle sums/means are fragile when the victim's measured interval contains much more activity than the single targeted access (e.g., many unrelated accesses to the same monitored set), and `rdtsc`-based timing is itself vulnerable to scheduler/interrupt outliers. Record per-sample probe timings and compare guesses using a median or trimmed mean (dropping extreme outliers) rather than a raw sum, and prefer increasing sample count/votes over changing the statistic shape when separation is weak but directionally correct.
+
+Placement Guidance:
+- Build each ring after the memory pool is allocated and the lines mapping to the target set have been discovered, and before the prime/probe measurement loop — construction must happen once during setup, never inside the timing-critical path.
+- Place the shuffle and linked-list builder as small helpers beside the cache-set-index utilities; call them once per target set, only after confirming that associativity-many lines for that set were found.
+- Seed the RNG once (from time or a hardware source) before the first shuffle.
+- Reuse the same ring for both prime and probe: prime traverses it to fill the set and probe re-traverses the identical ring under timing, so its circular, single-cycle structure must be preserved.
+- Place the calibration step immediately after a ring is built and before any guess-sweep loop that reuses it, so an unreliable ring/set is detected and skipped early rather than silently producing noisy, unusable guesses.
+- Keep outlier-robust aggregation (median/trimmed mean) inside the same measurement loop that calls prime/probe repeatedly per guess, not as a post-hoc pass over already-collapsed sums, so raw per-sample timings remain available for the statistic.

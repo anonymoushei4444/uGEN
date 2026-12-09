@@ -1,0 +1,19 @@
+**Title:** T-Table Localization
+
+**Importance:**
+T-Table Localization is essential for Prime+Probe AES attacks because the attacker must dynamically identify the memory addresses of the victim's AES T-tables (Te0–Te3) at runtime. Without this component, the attack cannot determine which cache lines to monitor, rendering the eviction set construction meaningless. This metric ensures the PoC works across different library versions and memory layouts without hard-coding addresses, which would break portability and robustness.
+
+**Implementation Guidance:**
+1. Load the target library (e.g., libcrypto.so) into the process using `dlopen()` or by scanning `/proc/self/maps` for the library's memory range.
+2. Define known constant signatures for each T-table (e.g., the first 16 bytes of Te0, Te1, Te2, Te3) that are unique to the T-table implementation.
+3. Iterate through the library's memory range and search for each signature using `memmem()` or a similar pattern-matching function.
+4. Once a signature is found, record the base address of that table entry.
+5. Repeat the search for all four tables (Te0–Te3), storing each base address in an array.
+6. Verify that all four tables were found; if any are missing, abort with an error message.
+7. For each table, compute the cache set index of a chosen monitored line (e.g., line 0) using the formula: `(address >> log2(sets)) & (sets - 1)`.
+
+**Placement Guidance:**
+- Insert the localization logic in `main()` after the victim key schedule is set but before eviction set construction begins.
+- Place the signature constants and search function as global or static helpers near the top of the file for easy access.
+- Ensure the returned table pointers are used to compute the cache set index for each table's eviction set.
+- This placement is crucial because the eviction set must be built for the correct cache set corresponding to each table; using wrong addresses would target unrelated cache lines and produce false negatives.
