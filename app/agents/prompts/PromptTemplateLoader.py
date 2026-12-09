@@ -83,10 +83,6 @@ class PromptTemplateLoader:
             log.warning(f"No messages found in {filename} for version '{version}'. Using a default system message.")
             messages = [("system", f"{class_name} is running without a configured prompt.")]
 
-        # print(f"[DEBUG] PromptTemplateLoader: Loading prompt for class='{class_name}', version='{version}', prompt_phase='{prompt_phase}'")
-        # print(f"[DEBUG] PromptTemplateLoader: Template file='{filename}'")
-        # print(f"[DEBUG] PromptTemplateLoader: Loaded entries (raw): {entries}")
-        # print(f"[DEBUG] PromptTemplateLoader: Loaded messages (final): {messages}")
 
         return messages
     
