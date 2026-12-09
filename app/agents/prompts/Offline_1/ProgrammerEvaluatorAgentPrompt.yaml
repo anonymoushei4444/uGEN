@@ -29,11 +29,17 @@ v1:
         Step 2. Use a tool to read the evaluation metrics for the specified "Attack vector".
         Step 3. Once the outputs from the tools are available, compare the generated source code with the original source code (ground truth) based on the evaluation metrics read from Step 2.
                 Focus on identifying any missing or incomplete features as well as misplacements of certain code elements in the generated code according to these metrics.
-        Step 4. If there are any missing/incomplete/misplaced metrics in the generated code, list them and save it inside the PoC directory named after "Missing_Metrics.txt".
-                If there are no any missing/incomplete/misplaced metrics, output "Nothing's Missing" and do nothing.
+        Step 4. Decide the outcome and record it:
+                - If there ARE missing/incomplete/misplaced metrics, use the save_missing_metrics tool to save them
+                  to a file at "PoC/Missing_Metrics.txt". Write them in EXACTLY this structured format, one metric
+                  per line, so the summary can parse them automatically:
+                      M<number>: <Metric Name> — <one-line reason>
+                  where <number> and <Metric Name> come directly from the evaluation metrics read in Step 2
+                  (e.g. "M3: T-Table Localization — the generated code hard-codes addresses instead of locating Te0..Te3").
+                  After the list, add one final line: "TOTAL MISSING: <n>".
+                - If there are NO missing/incomplete/misplaced metrics, do not save a file; just output "Nothing's Missing".
+        Step 5. After saving the file (or deciding nothing is missing), end your message with the exact token
+                [EVALUATION COMPLETE] on its own line to signal that the evaluation is finished.
         
     - type: placeholder
       prompt: "{conversation}"
-
-
-
