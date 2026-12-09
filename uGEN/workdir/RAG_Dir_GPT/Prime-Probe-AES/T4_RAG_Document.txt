@@ -1,0 +1,14 @@
+**Title:** Eviction Set Construction
+- **Importance:** Eviction set construction creates the congruent cache lines needed to contend with a chosen victim cache set. The metric requires allocating enough same-set lines to match cache associativity; without this, Prime+Probe cannot reliably evict or detect victim accesses. A weak or absent eviction set makes all later timing, scoring, and recovery logic meaningless.
+- **Implementation Guidance:**
+1. Determine the target cache set from the monitored victim address using the cache’s set-index bits. The goal is to gather attacker-controlled lines that map to that exact set.
+2. Allocate a sufficiently large page-aligned memory region so many candidate cache lines are available. Page alignment keeps set-index reasoning stable within page offsets.
+3. Enumerate candidate lines in the region and test each candidate’s set index from its address. Keep only candidates whose set index matches the target set.
+4. Continue collecting candidates until you have as many lines as the cache associativity. This count matters because a smaller set may fail to fully displace the victim line.
+5. Organize the selected lines into a randomized circular pointer-chase structure. Randomized dependent traversal reduces prefetch effects and makes prime/probe behavior reflect cache residency rather than streaming.
+6. Build a separate eviction set for each monitored table line or victim address whose set differs. Reusing one set across different target sets breaks congruence and destroys signal quality.
+- **Placement Guidance:**
+- Insert eviction-set construction after target-address localization and set-index derivation, because the target set must be known before congruent attacker lines can be selected.
+- Allocate the attacker memory pool before the attack loop and keep it alive for the full measurement phase, otherwise the eviction set has no stable backing storage.
+- Build or rebuild the eviction set before priming/probing a given monitored table line, especially when switching to another table that maps to a different set.
+- Place pointer-chase organization immediately after selecting congruent lines so both PRIME and PROBE use the same validated set layout; this is crucial for consistent eviction behavior.

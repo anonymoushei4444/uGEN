@@ -1,0 +1,32 @@
+### High-Resolution Timer and Hit/Miss Classification in Microarchitectural Attacks
+
+## Importance:  
+In microarchitectural attacks like Spectre-v1, accurately measuring the time taken for memory accesses is crucial. This timing information allows attackers to distinguish between cache hits and misses, which is the foundation of side-channel attacks. Without a high-resolution timer, the attack cannot reliably infer secret data, as it cannot differentiate between different cache states.
+
+## Implementation Guidance:  
+1. **Use of High-Resolution Timers:** Utilize high-resolution timers, which provides a timestamp counter with minimal overhead. This allows for precise measurement of the time taken to access a memory location.​
+
+2. **Synchronization/Serialization Barrier:** Add explicit synchronization barriers before timer reads to prevent out-of-order execution and speculative execution from skewing timing measurements.
+   - For x86/x64 systems, __rdtscp() is preferred over __rdtsc() because it provides serialization, ensuring accurate measurement by preventing out-of-order execution from affecting timing results. 
+   - For ARM64 architecture, make sure to add proper instruction serialization/synchronization barrier (such as `isb`) before starting the timer to ensure all previous instructions complete before timing begins.
+   - This barrier MUST be placed immediately before the timer read operation to ensure accurate measurements.
+
+3. **Timing Measurement Logic:**​
+   - Add Synchronization/Serialization Barrier 
+   - Record the timestamp before accessing the memory location.​
+   - Access the memory location to bring it into the cache.​
+   - Add Synchronization/Serialization Barrier 
+   - Record the timestamp immediately after the access.​
+   - Calculate the time difference.​
+
+4. **Hit/Miss Classification:** Classifying a probe as a cache hit requires two conditions to be jointly satisfied. Both are necessary for correctness; satisfying only one is insufficient.
+
+      ***Condition A — Timing threshold:** The measured access time must be at or below the cache hit threshold.
+      ***Condition B — Safe-access exclusion:** The probed index must not correspond to the cache line that was warmed by the safe (non-malicious) training iterations. This exclusion is necessary because every safe invocation of the victim function loads a specific entry of the probe array into cache as a normal, non-speculative side-effect. That entry remains cached and will therefore consistently register as a timing hit during the probe phase — not because the secret matched it, but simply because it was touched repeatedly during training. Without filtering it out, this false signal will dominate the score for the wrong byte value across every attempt, making the attack always converge on an incorrect result.
+      ***Why both conditions are jointly mandatory:** A timing hit at the safe-access cache line is a guaranteed false positive, not evidence of the secret. Accepting it (by omitting Condition B) inflates the score for the wrong candidate on every single attempt, causing the attack to converge confidently on an incorrect byte. Conversely, applying Condition B without Condition A would score cache misses, which carry no information. Only their intersection — a fast access on a non-training-artifact index — is meaningful signal.
+
+## Placement Guidance:
+   - Insert the timing measurement immediately before and after the memory access whose cache state you wish to determine.
+   - Determine the safe-access exclusion value from the training context before the probe loop begins; it must be available as a named, stored quantity at the point of classification — do not attempt to recompute it inside the probe loop.
+   - The classification logic must apply both conditions simultaneously in a single decision: increment the score for a candidate only when the timing condition and the exclusion condition are both satisfied at the same time.
+   - This logic should be placed within the loop that iterates over all potential secret values (the probe loop), ensuring every candidate is evaluated against both conditions on each attempt.

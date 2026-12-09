@@ -1,0 +1,18 @@
+**Title:** M9. Signal Extraction and Decision Rule
+
+**Importance:**
+In synchronous x86 L1D Prime+Probe attacks, the correct cache-line access minimizes probe latency because the victim's access evicts a primed line, causing a cache miss during the probe phase. The decision rule must identify the guess that produces the minimum summed latency, not the maximum. This metric is essential because an incorrect decision rule (e.g., selecting maximum latency) will produce completely wrong key recovery results, rendering the entire attack ineffective.
+
+**Implementation Guidance:**
+1. After collecting probe latencies for all 16 nibble guesses across multiple samples, accumulate the values into a per-guess sum array.
+2. Initialize a variable to track the best (minimum) latency value and its corresponding guess index.
+3. Iterate through all 16 guesses, comparing each sum to the current minimum.
+4. When a smaller sum is found, update the best guess index and minimum value.
+5. After the loop, XOR the best guess index with the MONITOR_LINE constant to account for the table line offset.
+6. Return the corrected nibble value.
+
+**Placement Guidance:**
+- Place the decision logic immediately after the nibble sweep completes and before the majority voting stage.
+- The decision function should be a standalone function that takes the per-guess latency sums as input and returns a single nibble value.
+- This function must be called for each key byte recovery attempt, before aggregating results across multiple voting rounds.
+- The MONITOR_LINE XOR correction must be applied here because the monitored cache line index (0-15) is folded into the T-table index; without this correction, the recovered nibble will be offset by the monitored line position.

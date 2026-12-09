@@ -1,0 +1,14 @@
+**Title:** T-Table Localization
+**Importance:** Runtime localization of the victim lookup tables is essential because Prime+Probe needs a real cache-set target, not a guessed address. This metric requires finding Te0..Te3 in the loaded library and deriving the monitored line’s L1D set from the discovered address. Without it, the PoC cannot build the correct eviction set or interpret any timing signal.
+**Implementation Guidance:**
+1. Identify the loaded victim module at runtime by enumerating its mapped memory regions and restricting the search to readable segments belonging to the crypto library.
+2. Search those regions for stable table signatures: use known constant bytes/words from the beginning of each lookup table, and validate more than one entry to avoid false positives.
+3. Recover all related tables, not just one candidate. Confirm the four tables match the expected family relationship, such as known rotations or fixed offsets in the same table block.
+4. Choose one cache line within each table as the monitored line. The line should correspond to one group of contiguous table entries, since cache-line granularity determines which key bits are observable.
+5. Compute the L1D cache set index directly from the monitored line address using the platform’s line size and number of sets. This set index is the anchor for eviction-set construction.
+6. Record the discovered table addresses and derived set indices before measurement. If localization is ambiguous or incomplete, abort rather than probing the wrong set.
+**Placement Guidance:**
+- Place localization after victim initialization and any self-test, so the correct library is already loaded and validated before scanning memory.
+- Complete localization before eviction-set construction, because the target cache set depends on the actual monitored table-line address.
+- Derive the monitored-line address inside the per-table setup path, immediately before building that table’s eviction set, so each table gets its own correct set target.
+- Keep localization separate from the measurement loop. Doing discovery during sampling adds noise, repeats expensive work, and risks inconsistent targets.

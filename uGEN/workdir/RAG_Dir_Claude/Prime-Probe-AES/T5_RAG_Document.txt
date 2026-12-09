@@ -1,0 +1,18 @@
+Title: Randomized Circular Pointer-Chase Eviction-Set Construction
+
+Importance:
+In cache-based Prime+Probe side channels, the eviction set must be traversed in a way that forces genuine sequential, dependent memory accesses through every line of the target cache set, otherwise modern hardware prefetchers and out-of-order execution can hide the true latency signal of a victim's cache activity. Without organizing the eviction-set addresses into a single randomized, circular linked list (each line's first bytes storing a pointer to the next line in a non-sequential order), the Prime and Probe primitives cannot reliably fill or re-time all associativity ways, which directly breaks the extremum-based decision rule (M9) that depends on a clean, bimodal separation between "victim evicted a line" and "victim did not." This omission is a correctness-blocking defect: the surrounding eviction-set-selection code (which addresses map to the target set) can be completely correct while the attack still fails end-to-end, because the traversal mechanism itself is what actually produces the timing signal.
+
+Implementation Guidance:
+1. Start from the list of candidate addresses already confirmed to map to the same target cache set (one per associativity way); do not reorder based on their original address order.
+2. Generate a random permutation of the index positions (e.g., using a standard in-place shuffle such as Fisher-Yates) so the traversal order is unrelated to the addresses' physical or virtual layout.
+3. For each position in the permutation, store at the beginning of that line's memory a pointer to the line that occupies the next position in the permuted order, forming a singly linked chain.
+4. Close the chain into a cycle by making the last line in the permuted order point back to the first, so the traversal can be repeated indefinitely without re-initialization.
+5. Confirm the structure by programmatically following the chain starting from any one line and verifying that exactly as many distinct lines are visited as there are associativity ways before returning to the start.
+6. Use this same linked structure for both the priming traversal (fill the set) and the probing traversal (time the set), ensuring both operations walk the identical randomized order.
+
+Placement Guidance:
+- This construction must be executed once per eviction set, immediately after the candidate addresses for a target cache set have been identified and before any priming or probing begins, since priming and probing both depend on a fully-formed chain.
+- It belongs as a self-contained helper invoked from within the eviction-set-building routine, decoupled from the timing-measurement code, so the randomization logic can be reused across different target sets or different attack variants without duplication.
+- Keep the randomization (permutation generation) and the chain-linking (pointer writing) as two distinct steps/functions: this separation lets the permutation be audited or swapped independently of how the pointers are physically written.
+- Do not place this logic inside the timing-critical prime/probe loops themselves; it is a one-time setup cost and mixing it with per-sample timing code would contaminate measurements with setup overhead.
