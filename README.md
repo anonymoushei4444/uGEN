@@ -34,9 +34,9 @@ uGen is an agentic framework that automatically generates, compiles, executes, a
 
 | Model | Required key |
 |-------|-------------|
-| `gpt-4o` | `OPENAI_API_KEY` |
-| `claude-sonnet-4` | `ANTHROPIC_API_KEY` |
-| `Qwen3-Coder` | `TOGETHER_API_KEY` |
+| `gpt-4o` `gpt-5.4` | `OPENAI_API_KEY` |
+| `claude-sonnet-4` `claude-sonnet-5`| `ANTHROPIC_API_KEY` |
+| `Qwen3-Coder` `Qwen3.5-9B` | `TOGETHER_API_KEY` |
 
 ---
 
