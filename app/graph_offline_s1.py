@@ -18,9 +18,7 @@ from typing import Any, Dict, List
 from langchain_core.messages import ToolMessage, HumanMessage # type: ignore
 from langchain_core.messages.ai import AIMessage # type: ignore
 from langchain_core.language_models.chat_models import BaseChatModel # type: ignore
-from langchain_ollama import OllamaLLM # type: ignore
 from langchain_openai import ChatOpenAI # type: ignore
-# from langchain.prompts.chat import ChatPromptTemplate # type: ignore
 from langgraph.graph import StateGraph, END # type: ignore
 
 
@@ -69,7 +67,7 @@ class MainGraph():
 
     def __init__(self, model_key: str, prompt_phase: str = "Online"):
         """ 
-            model_key: key in model_configs.MODELS, e.g., "gpt-4o" or "llama-maverick".
+            model_key: key in model_configs.MODELS, e.g., "gpt-4o" or "claude-sonnet-4".
         """
         self.log = get_logger(__name__)
         self.llm: BaseChatModel = self._get_llm(model_key)
@@ -200,7 +198,7 @@ class MainGraph():
     def _ensure_trailing_user_turn(self, state: AgentState, cue: str) -> None:
         """Guarantee the conversation ends with a user turn before an LLM call.
 
-        Models such as claude-sonnet-5/5.5, claude-opus-5 and gpt-5 reject a trailing
+        Models such as claude-sonnet-5 and the gpt-5 family reject a trailing
         assistant message ("the conversation must end with a user message").  On the
         agent-to-agent handoffs in this graph the conversation often ends with an
         AIMessage, so inject the handoff cue as a HumanMessage when that happens.
@@ -572,7 +570,6 @@ class MainGraph():
                 ))
                 continue
             try:
-                # ret = tool_obj.invoke(tool_call['args'])
                 args = dict(tool_call['args'] or {})
                 # If the tool expects `state` but it wasn't provided by the LLM, inject it.
                 fields = getattr(getattr(tool_obj, "args_schema", None), "model_fields", {}) or {}
@@ -647,7 +644,6 @@ class MainGraph():
                 ))
                 continue
             try:
-                # ret = tool_obj.invoke(tool_call['args']) 
                 args = dict(tool_call.get("args") or {})
                 fields = getattr(getattr(tool_obj, "args_schema", None), "model_fields", {}) or {}
                 if "state" in fields and "state" not in args:
@@ -711,7 +707,6 @@ class MainGraph():
                 ))
                 continue
             try:
-                # ret = tool_obj.invoke(tool_call['args'])  # <-- use invoke instead of __call__
                 args = dict(tool_call.get("args") or {})
                 fields = getattr(getattr(tool_obj, "args_schema", None), "model_fields", {}) or {}
                 if "state" in fields and "state" not in args:
