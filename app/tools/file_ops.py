@@ -9,13 +9,16 @@ import re
 # Local imports
 from app_config import config
 from app_config import get_logger
-#from tools.file_ops import do_in_workdir, read_file
 
 log = get_logger(__name__)
 
 
 def _expandpath(path: str) -> str:
-    ROOTDIR = os.path.expanduser(f'~/workdir/{config.UUID}/{config.MODEL}')
+    # Per-run generated-code output root. Nested under workdir/gen_code so the
+    # {UUID}/{MODEL}/... tree (PoC source, binary, ttable-openssl, Missing_Metrics.txt,
+    # calibration temp files) lives in workdir/gen_code/ instead of directly in workdir/.
+    # Logs (workdir/logs) and RAG stores (workdir/RAG_Dir_*) are unaffected.
+    ROOTDIR = os.path.expanduser(f'~/workdir/gen_code/{config.UUID}/{config.MODEL}')
     if path.startswith('~'):
         path = path[1:]
         pass

@@ -37,7 +37,6 @@ class ProgrammerEvaluatorAgent(BaseEvaluatorAgent):
             | self.llm # the LLM with tools
         )
 
-        # print(f"[DEBUG] {self.name} (EvaluatorAgent): Built agent chain: {agent}")
 
         return agent
 

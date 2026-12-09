@@ -34,8 +34,7 @@ class BaseAgent():
         self.prompt_phase = prompt_phase
 
 
-        # [NEW] Log LLM class so we know whether we’re on ChatOpenAI vs Ollama, etc.
-        # self.log.info(f"[{self.name}] LLM impl: {type(self.llm)}")
+        # [NEW] Log LLM class so we know whether we’re on the active LLM backend.
 
         # Bind tools (latest LangChain) so model can emit tool_calls
         if self.tools:
@@ -43,9 +42,7 @@ class BaseAgent():
             self.llm = self.llm.bind_tools(self.tools, tool_choice="auto")
             pass
 
-        # print(f"[DEBUG] {self.name} (EvaluatorAgent): LLM type = {type(self.llm)}")
         # if self.tools:
-        #     print(f"[DEBUG] {self.name} (EvaluatorAgent): Number of tools bound = {len(self.tools)}")
 
         
         self.agent = self._get_agent()
@@ -79,8 +76,6 @@ class BaseAgent():
         # Defensive copy to avoid in-place mutations by the chain
         safe_input = copy.deepcopy(input)
         response = self.agent.invoke(safe_input)
-        # print(f"[DEBUG] {self.name}: Invoked agent with state keys: {list(safe_input.keys())}")
-        # print(f"[DEBUG] {self.name}: Model response = {response}")
         return response
         # return self.agent.invoke(safe_input)
     

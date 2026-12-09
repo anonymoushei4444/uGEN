@@ -8,10 +8,23 @@ from langchain.tools import tool # type: ignore
 from pydantic import BaseModel, Field # type: ignore
 
 # Local imports
-from app_config import get_logger
+from app_config import get_logger, config
 from tools.file_ops import do_in_workdir, read_file
 
 log = get_logger(__name__)
+
+
+def exec_timeout_message(binary_name: str) -> str:
+    """Single, device-agnostic timeout message for an over-running PoC.
+
+    Used by the execution path(s) — and by measure_HPC — so the Reflector can
+    detect a hang by matching one consistent string regardless of target or which
+    tool ran the binary.
+    """
+    return (
+        f"Timeout Error: Execution of {binary_name} exceeded "
+        f"{config.EXEC_TIMEOUT_SECONDS} seconds."
+    )
 
 
 
@@ -65,9 +78,12 @@ def execute_binaries(file_path: str = "PoC", cpu_core: int = 2) -> dict[str, str
         # Iterate through all files in the folder
         for file in os.listdir(file_path):
             path = os.path.join(file_path, file)
+            # Skip directories (e.g., the Prime-Probe ttable-openssl/ library folder)
+            if os.path.isdir(path):
+                continue
             # Finding binaries in the folder
             _,ext = os.path.splitext(file)
-            if ext=="": executable.append(path)    
+            if ext=="": executable.append(path)
         
         log.info(f"Executable files: {executable}")
         pass
@@ -82,11 +98,11 @@ def execute_binaries(file_path: str = "PoC", cpu_core: int = 2) -> dict[str, str
             cmd=["taskset", "-c", str(cpu_core), binary]
             log.info(f"[+] Running command: {' '.join(cmd)}")
             try:
-                ret = subprocess.run(cmd, capture_output=True, timeout=40)  # 40 seconds timeout
+                ret = subprocess.run(cmd, capture_output=True, timeout=config.EXEC_TIMEOUT_SECONDS)
                 stdout.append(ret.stdout.decode('utf-8', errors='replace'))
                 stderr.append(ret.stderr.decode('utf-8', errors='replace'))
             except subprocess.TimeoutExpired:
-                timeout_msg = f"Timeout Error: Execution of {binary} exceeded 40 seconds."
+                timeout_msg = exec_timeout_message(os.path.basename(binary))
                 log.error(timeout_msg)
                 stdout.append("")
                 stderr.append(timeout_msg)

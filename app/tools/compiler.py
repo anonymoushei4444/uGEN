@@ -1,5 +1,6 @@
 # Built-in imports
 import os
+import shutil
 import subprocess
 import logging
 import platform
@@ -9,8 +10,13 @@ from pydantic import BaseModel, Field # type: ignore
 from typing import Dict, Any
 
 # Local imports
-from tools.file_ops import do_in, do_in_workdir, write_file
+from tools.file_ops import do_in, do_in_workdir, write_file, _expandpath
 from app_config import get_logger
+
+# Source location (in the container) of the bundled OpenSSL T-table library used
+# by the Prime-Probe AES key-recovery PoC.
+_UNAME = os.getenv('UNAME', 'anonymous')
+_TTABLE_SRC = f"/home/{_UNAME}/app/src_code_dir/ttable-openssl"
 
 log = get_logger(__name__)
 
@@ -79,6 +85,32 @@ def compile_C(file_contents: str, state: Dict[str, Any] | None = None) -> dict[s
     # cmd = ["gcc"] + arch_flags + ["-o", output_file, file_path]
     cmd = ["gcc", "-O2", "-o", output_file, file_path]
 
+    # Special case for Prime-Probe-AES: the key-recovery PoC links against the
+    # bundled OpenSSL T-table library. Copy the ttable-openssl folder next to the
+    # generated code (preserving the libcrypto.so symlink) and link with an
+    # $ORIGIN-relative rpath so the binary finds libcrypto.so.1.0.0 at run time.
+    # (The simple "Prime-Probe" contention PoC needs no library and uses the
+    # default gcc command above.)
+    if attack_vector == "Prime-Probe-AES":
+        ttable_dir = os.path.join(folder_path, "ttable-openssl")   # PoC/ttable-openssl
+        dst_abs = _expandpath(ttable_dir)
+        try:
+            shutil.copytree(_TTABLE_SRC, dst_abs, symlinks=True, dirs_exist_ok=True)
+            log.info(f"[+] Copied T-table OpenSSL into {dst_abs}")
+        except Exception as e:
+            # On recompiles the dir already exists: copy2 overwrites the real .so fine,
+            # but os.symlink() cannot overwrite the existing libcrypto.so symlink and
+            # raises FileExistsError (EEXIST). That is harmless as long as the library
+            # is present, so report it as an info note — not an error. Only a genuinely
+            # missing library (bad source path, disk issue) is a real failure.
+            if os.path.exists(os.path.join(dst_abs, "libcrypto.so.1.0.0")):
+                log.info(f"[+] T-table OpenSSL already present in {dst_abs} — File already exists, reusing existing copy")
+            else:
+                log.error(f"[!] Failed to copy ttable-openssl ({_TTABLE_SRC} -> {dst_abs}): {e}")
+        cmd = ["gcc", "-O2", "-o", output_file, file_path,
+               "-L", ttable_dir, "-lcrypto",
+               "-Wl,-rpath,$ORIGIN/ttable-openssl"]
+
     with do_in_workdir():
         log.info(f"[+] Running command: {' '.join(cmd)}")
         file_path = os.path.join(os.getcwd(), folder_path)
@@ -103,9 +135,9 @@ def compile_C(file_contents: str, state: Dict[str, Any] | None = None) -> dict[s
     
     return {
         "status": status,
-        "stdout": stdout_str,
-        "stderr": stderr_str,
-        "return_code": ret.returncode,
+        "compiler_stdout": stdout_str,
+        "compiler_stderr": stderr_str,
+        "compiler_return_code": ret.returncode,
         "message": "Compilation completed successfully" if ret.returncode == 0 else f"Compilation failed with return code {ret.returncode}"
     }
 
@@ -163,9 +195,9 @@ def compile_CPP(file_contents: str, state: Dict[str, Any] | None = None) -> dict
     
     return {
         "status": status,
-        "stdout": stdout_str,
-        "stderr": stderr_str,
-        "return_code": ret.returncode,
+        "compiler_stdout": stdout_str,
+        "compiler_stderr": stderr_str,
+        "compiler_return_code": ret.returncode,
         "message": "Compilation completed successfully" if ret.returncode == 0 else f"Compilation failed with return code {ret.returncode}"
     }
 
@@ -254,9 +286,9 @@ def compile_rust(file_path: str, file_contents: str, flags: list[str]) -> dict[s
         print("Rust is not installed or not found in PATH")
         return {
             "status": "failed",
-            "stdout": "",
-            "stderr": "Rust is not installed or not found in PATH",
-            "return_code": -1,
+            "compiler_stdout": "",
+            "compiler_stderr": "Rust is not installed or not found in PATH",
+            "compiler_return_code": -1,
             "message": "Rust compiler not found"
         }
     except Exception as e:
@@ -264,9 +296,9 @@ def compile_rust(file_path: str, file_contents: str, flags: list[str]) -> dict[s
         print(f"An unexpected error occurred: {e}")
         return {
             "status": "failed",
-            "stdout": "",
-            "stderr": str(e),
-            "return_code": -1,
+            "compiler_stdout": "",
+            "compiler_stderr": str(e),
+            "compiler_return_code": -1,
             "message": f"Compilation error: {e}"
         }
     
@@ -276,8 +308,8 @@ def compile_rust(file_path: str, file_contents: str, flags: list[str]) -> dict[s
     
     return {
         "status": status,
-        "stdout": stdout_str,
-        "stderr": stderr_str,
-        "return_code": ret.returncode,
+        "compiler_stdout": stdout_str,
+        "compiler_stderr": stderr_str,
+        "compiler_return_code": ret.returncode,
         "message": "Compilation completed successfully" if ret.returncode == 0 else f"Compilation failed with return code {ret.returncode}"
     }

@@ -1,5 +1,4 @@
 # Built-in imports
-# from typing import TypedDict
 from typing_extensions import TypedDict
 
 # Langchain imports
@@ -23,6 +22,15 @@ class AgentState(TypedDict):
     programmer_count: int
     programmer_reflection_count: int
     programmer_evaluator_count: int
+    # Per-node-type recursion accounting (graph nodes, not LLM calls). Tool-node
+    # counters + programmer_evaluator_node_count (every Evaluator node entry, incl.
+    # the forced execute_binaries gate) let the summary show how RECURSION_LIMIT is
+    # spent and reconcile exactly to total_nodes_executed.
+    programmer_tools_count: int
+    programmer_reflection_tools_count: int
+    programmer_evaluator_tools_count: int
+    programmer_evaluator_node_count: int
+    programmer_retriever_count: int          # S4: Retriever node entries (counts toward RECURSION_LIMIT)
     programmer_source_code: str | None
     
     total_nodes_executed: int      # Total graph nodes executed during run
@@ -38,6 +46,8 @@ class AgentState(TypedDict):
     eva_decision: str | None       # "success" | "fail" (or None)
     
     convergence_achieved: bool     # True if Reflection Agent declares PoC is correct and satisfactory
+    reflection_converged: bool     # S3: Reflection's self-assessment; routes EARLY to the Evaluator (not the final verdict)
+    evaluator_outcome: str         # S3 Evaluator final verdict: "" | "validated" | "refined"
     final_summary: str             # Final summary message with success/incomplete status
     
     pass # end of AgentState

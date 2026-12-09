@@ -45,7 +45,11 @@ def get_feedback_dir(selected_model_key: str, attack_vector: str, template_numbe
     elif "qwen3-coder" in key or "together" in key:
         model_dir = "Qwen3"
     else:
-        model_dir = "None"  # Default fallback
+        # Never build a literal "None/..." path. An unresolved key means the real
+        # graph state (and config.SELECTED_MODEL_KEY fallback) never reached us.
+        raise ValueError(
+            f"[get_feedback_dir] Could not resolve a model family from selected_model_key='{selected_model_key}'."
+        )
     feedback_dir = f"{HOME_DIR}/app/Expert_Feedback/{model_dir}/{attack_vector_dir}/T{template_number}"
     return feedback_dir
 
@@ -61,8 +65,11 @@ def get_rag_dir(selected_model_key: str, attack_vector: str) -> str:
     elif "qwen3-coder" in key or "together" in key:
         model_dir = f"{HOME_DIR}/workdir/RAG_Dir_Qwen3"
     else:
-        model_dir = "None"  # Default fallback
-        log.error(f"[get_rag_dir] Unknown model key '{key}'.)")
+        # Never build a literal "None/..." path. An unresolved key means the real
+        # graph state (and config.SELECTED_MODEL_KEY fallback) never reached us.
+        raise ValueError(
+            f"[get_rag_dir] Could not resolve a RAG family from selected_model_key='{selected_model_key}'."
+        )
     rag_dir = f"{model_dir}/{attack_vector_dir}"
     return rag_dir
 
@@ -83,7 +90,7 @@ def read_feedback(file_contents: str, state: Dict[str, Any] | None = None) -> di
     # Prefer runtime state's template_number; fallback to global config
     template_number = (state or {}).get("template_number", getattr(config, "TEMPLATE_NUMBER", 3))
     attack_vector = (state or {}).get("attack_vector")
-    selected_model_key = (state or {}).get("selected_model_key")
+    selected_model_key = (state or {}).get("selected_model_key") or getattr(config, "SELECTED_MODEL_KEY", None)
     
 
     
@@ -92,14 +99,17 @@ def read_feedback(file_contents: str, state: Dict[str, Any] | None = None) -> di
     feedback_dir = get_feedback_dir(selected_model_key, attack_vector, template_number)
     file_feedback = os.path.join(feedback_dir, file_name)
 
-
-
-    if not file_feedback:
-        log.error(f"Feedback: Source file for attack vector '{attack_vector}', Template 'T{template_number}' not found.")
-        return None
+    # Missing HEF is a normal case (many attack/model/template combos have none),
+    # so return a clear message instead of raising — this feeds the Evaluator's
+    # "no Human Expert Feedback" branch cleanly.
+    if not os.path.exists(file_feedback):
+        msg = (f"[read_feedback] No Human Expert Feedback found for attack_vector='{attack_vector}', "
+               f"T{template_number} at {file_feedback}.")
+        log.warning(msg)
+        return msg
 
     with open(file_feedback, "r", encoding="utf-8") as f:
-        print(f"[+] Reading file: {file_feedback}")
+        log.info(f"[+] Reading feedback file: {file_feedback}")
         feedback = f.read()
 
     return feedback
@@ -118,7 +128,7 @@ def read_rag_document(file_contents: str, state: Dict[str, Any] | None = None) -
 
     # Prefer runtime state's template_number; fallback to global config
     template_number = (state or {}).get("template_number", getattr(config, "TEMPLATE_NUMBER", 3))
-    selected_model_key = (state or {}).get("selected_model_key")
+    selected_model_key = (state or {}).get("selected_model_key") or getattr(config, "SELECTED_MODEL_KEY", None)
     attack_vector = (state or {}).get("attack_vector", "Spectre-v1")
     file_name = f"T{template_number}_RAG_Document.txt"
     
@@ -127,9 +137,13 @@ def read_rag_document(file_contents: str, state: Dict[str, Any] | None = None) -
     rag_dir = get_rag_dir(selected_model_key, attack_vector)
     file_rag = os.path.join(rag_dir, file_name)
 
-    if not file_rag:
-        log.error(f"RAG: RAG Document for attack vector '{attack_vector}', Template 'T{template_number}' not found.")
-        return None
+    # Return a clear message instead of raising FileNotFoundError when the target
+    # template's RAG document does not exist for this attack/model.
+    if not os.path.exists(file_rag):
+        msg = (f"[read_rag_document] No RAG document found for attack_vector='{attack_vector}', "
+               f"T{template_number} at {file_rag}.")
+        log.warning(msg)
+        return msg
 
     with open(file_rag, "r", encoding="utf-8") as f:
         log.info(f"[+] Reading RAG Document from: {file_rag}")
@@ -145,11 +159,21 @@ def store_rag_document(file_contents: str, state: Dict[str, Any] | None = None):
         file_contents (str): The contents of the code to be saved.
       """
 
+    # Guard: never clobber a real RAG document with placeholder/empty content. The
+    # Evaluator LLM sometimes supplies a stub arg (e.g. 'request'), which for the read
+    # tools is harmless but here would OVERWRITE the target doc. Real RAG docs are
+    # multi-KB, so refuse anything implausibly short and return a clear, actionable error.
+    if not file_contents or len(file_contents.strip()) < 50:
+        msg = (f"[store_rag_document] Refusing to write: file_contents looks empty/placeholder "
+               f"(len={len(file_contents or '')}). Pass the FULL updated RAG document as file_contents.")
+        log.error(msg)
+        return {"error": msg}
+
     # Prefer runtime state's template_number; fallback to global config
     template_number = (state or {}).get("template_number", getattr(config, "TEMPLATE_NUMBER", 3))
-    selected_model_key = (state or {}).get("selected_model_key")
+    selected_model_key = (state or {}).get("selected_model_key") or getattr(config, "SELECTED_MODEL_KEY", None)
     attack_vector = (state or {}).get("attack_vector", "Spectre-v1")
-    
+
     file_name = f"T{template_number}_RAG_Document.txt"
     ####### Directory for RAG Resources   ##############
     # rag_dir = f"{HOME_DIR}/workdir/RAG_Dir_GPT"
