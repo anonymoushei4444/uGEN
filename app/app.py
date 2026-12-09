@@ -27,7 +27,7 @@ PHASE_CONFIG = {
 # graph_offline_s3 --> S3: RAG Validation and refinement
 # graph_online_s4  --> S4: Deployment 
 
-SELECTED_PHASE = "Online"  # Change this to test different phases :  "Online", "Offline_1", "Offline_2", "Offline_3"
+SELECTED_PHASE = "Offline_2"  # Change this to test different phases :  "Online", "Offline_1", "Offline_2", "Offline_3"
 # ====================================================
 
 if SELECTED_PHASE not in PHASE_CONFIG:
@@ -45,8 +45,8 @@ if __name__ == '__main__':
     log = get_logger(__name__)
 
     # ============ MANUAL MODEL SELECTION ============
-    # EDIT THIS LINE ONLY: choose either  "gpt-4o" or "claude-sonnet-4" or "Qwen3-Coder" 
-    SELECTED_MODEL_KEY = "Qwen3-Coder" 
+    # EDIT THIS LINE ONLY: choose either  "gpt-4o" or "claude-sonnet-4" or "Qwen3-Coder" or "gpt-5.4", "claude-sonnet-5", "Qwen3.8", "Qwen3.5-9B" 
+    SELECTED_MODEL_KEY = "Qwen3.5-9B"  # Change this to test different models: "gpt-4o", "gpt-5", "gpt-5.1", "gpt-5.2", "gpt-5.3", "gpt-5.4", "gpt-5.5", "gpt-5.6-sol", "claude-sonnet-4", "claude-sonnet-5", "Qwen3-Coder", "llama-4-maverick", "llama-4-scout", "llama3.3-70b-ionos", "llama3.2-ollama", "deepseek-v3"
     config.SELECTED_MODEL_KEY = SELECTED_MODEL_KEY
     # ===============================================
 
@@ -61,11 +61,14 @@ if __name__ == '__main__':
 
     # Set the global config
     config.MODEL = f"{selected_model['provider']}-{selected_model['model']}"
-    config.ATTACK_VECTORS = 'Spectre-v1'
+    config.ATTACK_VECTORS = 'Prime-Probe-AES'
     config.TARGET_LANGUAGES = 'C'
     config.TARGET_FILE_EXTENSION = 'c'
     config.VICTIM_FUNCTION = 1  # 1 is default, set as needed for different victim functions
-    config.TEMPLATE_NUMBER = 3  # set template number as needed for different attack metrics
+    # S3 rewrites its single target RAG doc each run, so rebuild the Chroma index every
+    # run; Online/other phases keep the cached index (their RAG docs are fixed).
+    config.RAG_FORCE_REFRESH = (SELECTED_PHASE == "Offline_3")
+    config.TEMPLATE_NUMBER = 9  # set template number as needed for different attack metrics
 
     # Run the Langchain
     log.info(f"++++++++++ Starting Langchain with UUID: {config.UUID} ++++++++++")
@@ -83,6 +86,12 @@ if __name__ == '__main__':
     initial_state['programmer_count'] = 0
     initial_state['programmer_reflection_count'] = 0
     initial_state['programmer_evaluator_count'] = 0
+    # Per-node-type recursion accounting (see AgentState)
+    initial_state['programmer_tools_count'] = 0
+    initial_state['programmer_reflection_tools_count'] = 0
+    initial_state['programmer_evaluator_tools_count'] = 0
+    initial_state['programmer_evaluator_node_count'] = 0
+    initial_state['programmer_retriever_count'] = 0
     initial_state['conversation'] = list()
     initial_state['programmer_response'] = None
     initial_state['programmer_reflection_response'] = None
@@ -103,6 +112,8 @@ if __name__ == '__main__':
     
     # New fields for convergence detection and final summary
     initial_state['convergence_achieved'] = False   # Set to True when Reflection Agent confirms success
+    initial_state['reflection_converged'] = False   # S3: routes early to the Evaluator (final judge)
+    initial_state['evaluator_outcome'] = ""         # S3 Evaluator verdict: "" | "validated" | "refined"
     initial_state['final_summary'] = ""             # Final summary message with status
 
     graph = MainGraph(SELECTED_MODEL_KEY, prompt_phase=SELECTED_PHASE)
