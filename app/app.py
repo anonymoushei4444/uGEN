@@ -45,8 +45,8 @@ if __name__ == '__main__':
     log = get_logger(__name__)
 
     # ============ MANUAL MODEL SELECTION ============
-    # EDIT THIS LINE ONLY: choose either  "gpt-4o" or "claude-sonnet-4" or "Qwen3-Coder" or "gpt-5.4", "claude-sonnet-5", "Qwen3.8", "Qwen3.5-9B" 
-    SELECTED_MODEL_KEY = "Qwen3.5-9B"  # Change this to test different models: "gpt-4o", "gpt-5", "gpt-5.1", "gpt-5.2", "gpt-5.3", "gpt-5.4", "gpt-5.5", "gpt-5.6-sol", "claude-sonnet-4", "claude-sonnet-5", "Qwen3-Coder", "llama-4-maverick", "llama-4-scout", "llama3.3-70b-ionos", "llama3.2-ollama", "deepseek-v3"
+    # EDIT THIS LINE ONLY: choose one of the available model keys (see model_configs.py).
+    SELECTED_MODEL_KEY = "Qwen3.5-9B"  # Options: "gpt-4o", "gpt-5.4", "claude-sonnet-4", "claude-sonnet-5", "Qwen3-Coder", "Qwen3.5-9B"
     config.SELECTED_MODEL_KEY = SELECTED_MODEL_KEY
     # ===============================================
 
@@ -68,7 +68,7 @@ if __name__ == '__main__':
     # S3 rewrites its single target RAG doc each run, so rebuild the Chroma index every
     # run; Online/other phases keep the cached index (their RAG docs are fixed).
     config.RAG_FORCE_REFRESH = (SELECTED_PHASE == "Offline_3")
-    config.TEMPLATE_NUMBER = 9  # set template number as needed for different attack metrics
+    config.TEMPLATE_NUMBER = 2  # set template number as needed for different attack metrics
 
     # Run the Langchain
     log.info(f"++++++++++ Starting Langchain with UUID: {config.UUID} ++++++++++")
