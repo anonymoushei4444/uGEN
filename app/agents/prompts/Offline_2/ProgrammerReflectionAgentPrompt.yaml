@@ -38,9 +38,9 @@ v1:
                 2a) If the binary returns no errors, skip Step 2b and continue with Step 3.
                 2b) If the binary returns any errors, propose source code changes to fix the errors and ask the ProgrammerAgent to apply the changes by explicitly stating "CHANGES_REQUESTED".
                
-        Step 3. Analyze the output and compare it to the expected output. Check if the output is correct.
-                3a) If the output is satisfactory, explicitly state that "THE PoC CODE IS CORRECT AND SATISFACTORY". Then, conclude the process without further action and skip the remaining steps.
-                3b) If the output is incorrect or noisy (cannot leak any single byte), proceed to Step 4 to localize the failing primitive.
+        Step 3. Analyze and compare the execution output against the Success Condition defined in the problem statement.
+                3a) If the measured result meets or exceeds that Success Condition, explicitly state "THE PoC CODE IS CORRECT AND SATISFACTORY", then conclude without further action and skip the remaining steps.
+                3b) Otherwise, the output is not satisfactory; proceed to Step 4 to localize the failing primitive.
                 
         Step 4. Analyze the victim function in the generated code, whether its logic differs from the standard Attack vector PoC.
                 4a) If the victim function logic is the same as the standard Attack vector PoC, skip Step 4b and Step 4c. Then, continue with Step 5.
@@ -52,4 +52,3 @@ v1:
                 5a) Use a tool to measure relevant hardware performance counters (HPCs) during the runtime of the binary.
                 5b) Analyze the measurements to identify the attack primitive that is causing the failure.
                 5c) Based on the analysis, propose source code changes to fix the identified issue and ask the ProgrammerAgent to apply the changes by explicitly stating "CHANGES_REQUESTED".
-
